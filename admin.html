@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<html lang="tr">
+<head>
+<meta charset="utf-8">
+<title>Berber Yönetim</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<style>
+body{margin:0;font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:#f6f3ee;color:#1f1b16;padding:16px;line-height:1.45}
+@media (prefers-color-scheme:dark){body{background:#16130f;color:#f2ece2}input,select,button{background:#211d18;color:#f2ece2;border-color:#3a332a}}
+.wrap{max-width:520px;margin:0 auto}
+input,select,button{font:inherit;padding:10px;border-radius:8px;border:1px solid #cfc6b8;width:100%;margin-bottom:10px}
+button{cursor:pointer}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:10px 0;border-top:1px solid #cfc6b855}
+.row button{width:auto;margin:0;color:#b3261e}
+#err{color:#b3261e}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>✂️ Randevular</h1>
+  <input type="password" id="key" placeholder="Yönetici şifresi">
+  <select id="date"></select>
+  <button id="load">Göster</button>
+  <div id="err"></div>
+  <div id="list"></div>
+</div>
+<script>
+(function(){
+  var $=function(i){return document.getElementById(i)};
+  function pad(n){return (n<10?"0":"")+n}
+  function hhmm(m){return pad(Math.floor(m/60))+":"+pad(m%60)}
+  var names=["Paz","Pzt","Sal","Çar","Per","Cum","Cmt"];
+  for(var i=0;i<14;i++){
+    var d=new Date();d.setDate(d.getDate()+i);
+    var v=d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate());
+    var o=document.createElement("option");o.value=v;o.textContent=pad(d.getDate())+"."+pad(d.getMonth()+1)+" "+names[d.getDay()];
+    $("date").appendChild(o);
+  }
+  try{$("key").value=localStorage.getItem("bk")||""}catch(e){}
+  async function load(){
+    $("err").textContent="";$("list").textContent="";
+    var key=$("key").value;
+    try{localStorage.setItem("bk",key)}catch(e){}
+    var r=await fetch("/api/appointments?date="+$("date").value,{headers:{"x-admin-key":key},cache:"no-store"});
+    var j=await r.json();
+    if(!r.ok){$("err").textContent=j.error||"Hata";return}
+    if(!j.items){$("err").textContent="Şifre yanlış.";return}
+    if(!j.items.length){$("list").textContent="Bu gün için randevu yok.";return}
+    j.items.sort(function(a,b){return a.minutes-b.minutes}).forEach(function(it){
+      var row=document.createElement("div");row.className="row";
+      var t=document.createElement("span");t.textContent=hhmm(it.minutes)+" — "+it.name;
+      var b=document.createElement("button");b.textContent="İptal et";var armed=false;
+      b.onclick=async function(){
+        if(!armed){armed=true;b.textContent="Emin misin?";return}
+        await fetch("/api/appointments",{method:"DELETE",headers:{"Content-Type":"application/json","x-admin-key":key},body:JSON.stringify({date:$("date").value,minutes:it.minutes})});
+        load();
+      };
+      row.appendChild(t);row.appendChild(b);$("list").appendChild(row);
+    });
+  }
+  $("load").onclick=load;$("date").onchange=load;
+})();
+</script>
+</body>
+</html>
